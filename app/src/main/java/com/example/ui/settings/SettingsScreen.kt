@@ -17,15 +17,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -57,7 +54,6 @@ import com.example.ui.theme.ThemeMode
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    userEmail: String?,
     onLanguageChange: (AppLanguage) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onAmoledChange: (Boolean) -> Unit,
@@ -65,8 +61,7 @@ fun SettingsScreen(
     onCustomAppNameSave: (String) -> Unit,
     onSetPinAndEnableLock: (String) -> Unit,
     onDisableLock: () -> Unit,
-    onLockNow: () -> Unit,
-    onSignOut: () -> Unit
+    onLockNow: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     var nameDraft by remember(settings.customAppName) { mutableStateOf(settings.customAppName) }
@@ -215,30 +210,6 @@ fun SettingsScreen(
                         Text(strings.lockNow)
                     }
                 }
-            }
-        }
-
-        // 5. Account & Sign Out
-        SettingsSectionCard(
-            title = strings.accountSection,
-            icon = Icons.Rounded.Person
-        ) {
-            if (!userEmail.isNullOrBlank()) {
-                Text(
-                    text = userEmail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            OutlinedButton(
-                onClick = onSignOut,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.testTag("sign_out_button")
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(strings.signOut)
             }
         }
 

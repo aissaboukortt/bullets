@@ -10,7 +10,6 @@ import com.example.data.model.MovementType
 import com.example.data.model.SheetCategory
 import com.example.data.model.UiState
 import com.example.data.repository.AmmoRepository
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -29,8 +28,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LedgerViewModel(
-    private val repository: AmmoRepository,
-    private val currentUserId: String
+    private val repository: AmmoRepository
 ) : ViewModel() {
 
     private val _selectedSheetId = MutableStateFlow<String?>(null)
@@ -42,7 +40,7 @@ class LedgerViewModel(
     private val _snackbarMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessage = _snackbarMessage.asSharedFlow()
 
-    val sheetsState: StateFlow<UiState<List<AmmoSheet>>> = repository.observeSheets(currentUserId)
+    val sheetsState: StateFlow<UiState<List<AmmoSheet>>> = repository.observeSheets()
         .map<List<AmmoSheet>, UiState<List<AmmoSheet>>> { sheets ->
             if (sheets.isNotEmpty()) {
                 val currentSel = _selectedSheetId.value
@@ -55,7 +53,9 @@ class LedgerViewModel(
             UiState.Success(sheets)
         }
         .catch { error ->
-            emit(unwrapFirestoreError(error, "observeSheets"))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing sheets", error)
+            emit(UiState.Error(error.localizedMessage ?: "Failed to load sheets"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -68,9 +68,13 @@ class LedgerViewModel(
             if (sheetId.isNullOrBlank()) {
                 flowOf(UiState.Success(emptyList()))
             } else {
-                repository.observeRows(currentUserId, sheetId)
+                repository.observeRows(sheetId)
                     .map<List<AmmoRow>, UiState<List<AmmoRow>>> { UiState.Success(it) }
-                    .catch { error -> emit(unwrapFirestoreError(error, "observeRows")) }
+                    .catch { error ->
+                        if (error is CancellationException) throw error
+                        Log.w(TAG, "Error observing rows", error)
+                        emit(UiState.Error(error.localizedMessage ?: "Failed to load rows"))
+                    }
             }
         }
         .stateIn(
@@ -104,9 +108,13 @@ class LedgerViewModel(
         initialValue = UiState.Loading
     )
 
-    val movementsState: StateFlow<UiState<List<AmmoMovement>>> = repository.observeMovements(currentUserId)
+    val movementsState: StateFlow<UiState<List<AmmoMovement>>> = repository.observeMovements()
         .map<List<AmmoMovement>, UiState<List<AmmoMovement>>> { UiState.Success(it) }
-        .catch { error -> emit(unwrapFirestoreError(error, "observeMovements")) }
+        .catch { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing movements", error)
+            emit(UiState.Error(error.localizedMessage ?: "Failed to load movements"))
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -123,20 +131,17 @@ class LedgerViewModel(
 
     fun initializeStandardDepot(templates: List<Pair<SheetCategory, String>>) {
         viewModelScope.launch {
-            val result = repository.initializeStandardDepotSheets(templates)
-            result.onFailure { _snackbarMessage.tryEmit(it.localizedMessage ?: "Error") }
+            repository.initializeStandardDepotSheets(templates)
+                .onFailure { _snackbarMessage.tryEmit(it.localizedMessage ?: "Error") }
         }
     }
 
     fun createSheet(title: String, category: SheetCategory) {
         val currentCount = (sheetsState.value as? UiState.Success)?.data?.size?.toLong() ?: 0L
         viewModelScope.launch {
-            val result = repository.createSheet(title, category, currentCount)
-            result.onSuccess { newId ->
-                _selectedSheetId.value = newId
-            }.onFailure {
-                _snackbarMessage.tryEmit(it.localizedMessage ?: "Error")
-            }
+            repository.createSheet(title, category, currentCount)
+                .onSuccess { newId -> _selectedSheetId.value = newId }
+                .onFailure { _snackbarMessage.tryEmit(it.localizedMessage ?: "Error") }
         }
     }
 
@@ -187,16 +192,6 @@ class LedgerViewModel(
             repository.recordMovement(sheetId, row, type, quantity, note)
                 .onFailure { _snackbarMessage.tryEmit(it.localizedMessage ?: "Error") }
         }
-    }
-
-    private fun unwrapFirestoreError(error: Throwable, opName: String): UiState.Error {
-        val firestoreError = generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
-        if (firestoreError == null && error is CancellationException) throw error
-        val rootError = firestoreError ?: error
-        Log.w(TAG, "Error in $opName", rootError)
-        return UiState.Error(rootError.localizedMessage ?: "Firestore operation failed")
     }
 
     private companion object {

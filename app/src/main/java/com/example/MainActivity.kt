@@ -38,10 +38,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -59,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -71,18 +67,12 @@ import com.example.data.preferences.AppSettings
 import com.example.data.repository.AmmoRepository
 import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsForLanguage
-import com.example.ui.auth.AuthScreen
-import com.example.ui.auth.signOutUser
 import com.example.ui.ledger.LedgerViewModel
 import com.example.ui.ledger.SpreadsheetScreen
 import com.example.ui.lock.AppLockScreen
 import com.example.ui.movements.MovementsScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.AmmoLedgerTheme
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 private enum class DepotTab {
@@ -103,7 +93,6 @@ class MainActivity : ComponentActivity() {
                 initialValue = AppSettings()
             )
             val strings = remember(settings.language) { stringsForLanguage(settings.language) }
-            val scope = rememberCoroutineScope()
 
             CompositionLocalProvider(
                 LocalAppStrings provides strings,
@@ -116,8 +105,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppRoot(
                         settings = settings,
-                        prefsRepo = prefsRepo,
-                        onUpdateLanguage = { lang -> scope.launch { prefsRepo.setLanguage(lang) } }
+                        prefsRepo = prefsRepo
                     )
                 }
             }
@@ -128,20 +116,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(
     settings: AppSettings,
-    prefsRepo: AppPreferencesRepository,
-    onUpdateLanguage: (com.example.i18n.AppLanguage) -> Unit
+    prefsRepo: AppPreferencesRepository
 ) {
-    val strings = LocalAppStrings.current
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var isUnlockedThisSession by rememberSaveable { mutableStateOf(false) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
-    }
 
     val needsUnlock = settings.lockEnabled && settings.pinHash.isNotBlank() && !isUnlockedThisSession
 
@@ -151,58 +128,35 @@ private fun AppRoot(
             onVerifyPin = { pin -> prefsRepo.verifyPin(pin, settings.pinHash) },
             onUnlocked = { isUnlockedThisSession = true }
         )
-        return
-    }
-
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(
-            currentLanguage = settings.language,
-            customAppName = settings.customAppName,
-            onLanguageSelected = onUpdateLanguage,
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-        )
     } else {
-        val uid = user.uid
-        key(uid) {
-            AuthenticatedDepotScaffold(
-                currentUserId = uid,
-                userEmail = user.email,
-                settings = settings,
-                prefsRepo = prefsRepo,
-                onLockNow = { isUnlockedThisSession = false },
-                onUnlockSession = { isUnlockedThisSession = true }
-            )
-        }
+        DepotScaffold(
+            settings = settings,
+            prefsRepo = prefsRepo,
+            onLockNow = { isUnlockedThisSession = false },
+            onUnlockSession = { isUnlockedThisSession = true }
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthenticatedDepotScaffold(
-    currentUserId: String,
-    userEmail: String?,
+private fun DepotScaffold(
     settings: AppSettings,
     prefsRepo: AppPreferencesRepository,
     onLockNow: () -> Unit,
     onUnlockSession: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val viewModel: LedgerViewModel = viewModel(
-        key = currentUserId,
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
-                LedgerViewModel(AmmoRepository(db), currentUserId)
+                LedgerViewModel(AmmoRepository(app))
             }
         }
     )
@@ -366,7 +320,6 @@ private fun AuthenticatedDepotScaffold(
                         DepotTab.SETTINGS -> {
                             SettingsScreen(
                                 settings = settings,
-                                userEmail = userEmail,
                                 onLanguageChange = { lang -> scope.launch { prefsRepo.setLanguage(lang) } },
                                 onThemeModeChange = { mode -> scope.launch { prefsRepo.setThemeMode(mode) } },
                                 onAmoledChange = { enabled -> scope.launch { prefsRepo.setAmoledBlack(enabled) } },
@@ -387,10 +340,7 @@ private fun AuthenticatedDepotScaffold(
                                 onDisableLock = {
                                     scope.launch { prefsRepo.setAppLock(enabled = false) }
                                 },
-                                onLockNow = onLockNow,
-                                onSignOut = {
-                                    signOutUser(credentialManager, scope)
-                                }
+                                onLockNow = onLockNow
                             )
                         }
                     }

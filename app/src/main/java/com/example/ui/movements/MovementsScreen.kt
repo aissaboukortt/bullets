@@ -44,6 +44,7 @@ import com.example.ui.theme.IncomingGreenDark
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutgoingAmberDark
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -170,7 +171,9 @@ fun MovementsScreen(movementsState: UiState<List<AmmoMovement>>) {
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        val dateText = mov.createdAt?.toDate()?.let { formatter.format(it) } ?: ""
+                                        val dateText = if (mov.createdAtMillis > 0L) {
+                                            formatter.format(Date(mov.createdAtMillis))
+                                        } else ""
                                         if (dateText.isNotEmpty()) {
                                             Text(
                                                 text = dateText,

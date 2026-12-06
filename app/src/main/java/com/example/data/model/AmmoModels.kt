@@ -1,11 +1,5 @@
 package com.example.data.model
 
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
-
 enum class SheetCategory {
     FIRE_UNIT,
     MISSILES,
@@ -31,26 +25,20 @@ enum class MovementType {
     }
 }
 
-@Keep
-@IgnoreExtraProperties
 data class AmmoSheet(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
     val title: String = "",
     val category: String = SheetCategory.CUSTOM.name,
     val sortOrder: Long = 0L,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
 ) {
     val parsedCategory: SheetCategory
         get() = SheetCategory.fromRaw(category)
 }
 
-@Keep
-@IgnoreExtraProperties
 data class AmmoRow(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
     val sheetId: String = "",
     val ammoName: String = "",
     val ammoType: String = "",
@@ -65,25 +53,22 @@ data class AmmoRow(
     val notes: String = "",
     val imageBase64: String? = null,
     val rowOrder: Long = 0L,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
 ) {
     val currentStock: Long
         get() = openingBalance + receivedCount - issuedCount
 }
 
-@Keep
-@IgnoreExtraProperties
 data class AmmoMovement(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
     val sheetId: String = "",
     val rowId: String = "",
     val ammoName: String = "",
     val movementType: String = MovementType.INCOMING.name,
     val quantity: Long = 0L,
     val note: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAtMillis: Long = 0L
 ) {
     val parsedType: MovementType
         get() = MovementType.fromRaw(movementType)
