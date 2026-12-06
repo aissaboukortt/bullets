@@ -1,0 +1,155 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidNonNegInt(v) {
+      return v is int && v >= 0 && v <= 999999999;
+    }
+
+    function isValidSheetCategory(cat) {
+      return cat in ['FIRE_UNIT', 'MISSILES', 'GRENADES', 'TANK_AMMO', 'ARTILLERY', 'MINES', 'CUSTOM'];
+    }
+
+    function isValidAmmoSheet(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.category is string && isValidSheetCategory(data.category) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000;
+    }
+
+    function isValidAmmoRow(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.sheetId is string && isValidId(data.sheetId) &&
+             data.ammoName is string && data.ammoName.size() >= 1 && data.ammoName.size() <= 120 &&
+             data.ammoType is string && data.ammoType.size() <= 80 &&
+             data.fireUnit is string && data.fireUnit.size() <= 80 &&
+             isValidNonNegInt(data.openingBalance) &&
+             isValidNonNegInt(data.receivedCount) &&
+             isValidNonNegInt(data.issuedCount) &&
+             isValidNonNegInt(data.specialistAmmo) &&
+             isValidNonNegInt(data.trainingAmmo) &&
+             isValidNonNegInt(data.combatPrepAmmo) &&
+             isValidNonNegInt(data.missileAmmo) &&
+             data.notes is string && data.notes.size() <= 250 &&
+             (!('imageBase64' in data) || (data.imageBase64 is string && data.imageBase64.size() <= 120000)) &&
+             data.rowOrder is int && data.rowOrder >= 0 && data.rowOrder <= 100000;
+    }
+
+    function isValidAmmoMovement(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.sheetId is string && isValidId(data.sheetId) &&
+             data.rowId is string && isValidId(data.rowId) &&
+             data.ammoName is string && data.ammoName.size() >= 1 && data.ammoName.size() <= 120 &&
+             data.movementType in ['INCOMING', 'OUTGOING'] &&
+             data.quantity is int && data.quantity >= 1 && data.quantity <= 999999999 &&
+             data.note is string && data.note.size() <= 200;
+    }
+
+    match /users/{userId}/sheets/{sheetId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(sheetId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(sheetId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'title', 'category', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'category', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAmmoSheet(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidAmmoSheet(incoming()) &&
+                       request.auth.uid == userId &&
+                       isValidId(sheetId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(sheetId);
+
+      match /rows/{rowId} {
+        allow get: if isSignedIn() && request.auth.uid == userId && isValidId(sheetId) && isValidId(rowId);
+        allow list: if isSignedIn() && request.auth.uid == userId && isValidId(sheetId);
+
+        allow create: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(sheetId) &&
+                         isValidId(rowId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().sheetId == sheetId &&
+                         incoming().keys().hasAll([
+                           'userId', 'sheetId', 'ammoName', 'ammoType', 'fireUnit',
+                           'openingBalance', 'receivedCount', 'issuedCount',
+                           'specialistAmmo', 'trainingAmmo', 'combatPrepAmmo', 'missileAmmo',
+                           'notes', 'rowOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'sheetId', 'ammoName', 'ammoType', 'fireUnit',
+                           'openingBalance', 'receivedCount', 'issuedCount',
+                           'specialistAmmo', 'trainingAmmo', 'combatPrepAmmo', 'missileAmmo',
+                           'notes', 'imageBase64', 'rowOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidAmmoRow(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidAmmoRow(incoming()) &&
+                         request.auth.uid == userId &&
+                         isValidId(sheetId) &&
+                         isValidId(rowId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().sheetId == existing().sheetId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'ammoName', 'ammoType', 'fireUnit',
+                           'openingBalance', 'receivedCount', 'issuedCount',
+                           'specialistAmmo', 'trainingAmmo', 'combatPrepAmmo', 'missileAmmo',
+                           'notes', 'imageBase64', 'rowOrder', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(sheetId) && isValidId(rowId);
+      }
+    }
+
+    match /users/{userId}/movements/{movementId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(movementId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(movementId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'sheetId', 'rowId', 'ammoName', 'movementType', 'quantity', 'note', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'sheetId', 'rowId', 'ammoName', 'movementType', 'quantity', 'note', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidAmmoMovement(incoming());
+
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(movementId);
+    }
+  }
+}

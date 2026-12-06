@@ -1,0 +1,6 @@
+{
+  "name": "محاسبة الذخيرة",
+  "description": "Material You ammunition depot accounting ledger with AMOLED dark mode, Excel-style multi-sheet tracking, ammo photos, app lock, and Arabic, English, and Amazigh support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

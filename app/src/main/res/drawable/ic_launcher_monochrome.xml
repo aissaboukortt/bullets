@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized Bullet Silhouette (Left) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35,30 C35,30 41,37 41,44 L41,50 L43,53 L43,72 L41,72 L41,75 L43,75 L43,78 L27,78 L27,75 L29,75 L29,72 L27,72 L27,53 L29,50 L29,44 C29,37 35,30 35,30 Z" />
+    <!-- Crisp Accounting Ledger Grid (Right) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,37 H78 V71 H48 Z M52,41 V49 H61 V41 Z M65,41 V49 H74 V41 Z M52,53 V67 H61 V53 Z M65,53 V67 H74 V53 Z" />
+</vector>
